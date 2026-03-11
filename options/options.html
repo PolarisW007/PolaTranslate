@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PolaTranslate · 设置</title>
+  <link rel="stylesheet" href="options.css" />
+</head>
+<body>
+  <!-- 背景装饰 -->
+  <div class="bg-grid"></div>
+  <div class="bg-glow-left"></div>
+  <div class="bg-glow-right"></div>
+
+  <div class="container">
+    <!-- 头部 -->
+    <header class="page-header">
+      <div class="header-logo">
+        <span class="logo-icon">◈</span>
+        <div class="header-titles">
+          <span class="header-title">POLA<span class="accent">TRANSLATE</span></span>
+          <span class="header-sub">CONTROL · PANEL · v1.0</span>
+        </div>
+      </div>
+      <div class="header-badge">SETTINGS</div>
+    </header>
+
+    <!-- 保存提示 -->
+    <div id="save-toast" class="save-toast">
+      <span class="toast-icon">✓</span> CONFIG SAVED
+    </div>
+
+    <!-- ── API 配置 ─────────────────────────── -->
+    <section class="card">
+      <div class="card-header">
+        <span class="card-icon">⬡</span>
+        <span class="card-title">API_CONFIG</span>
+        <span class="card-line"></span>
+      </div>
+
+      <div class="form-group">
+        <label class="field-label" for="apiKey">
+          <span class="label-tag">KEY</span> DashScope API Key
+        </label>
+        <div class="input-row">
+          <input type="password" id="apiKey" placeholder="sk-xxxxxxxxxxxxxxxxxxxxxxxx" autocomplete="off" />
+          <button id="btn-show-key" class="icon-btn-sm" title="显示/隐藏">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+        <p class="hint">
+          在 <a href="https://dashscope.aliyun.com" target="_blank">阿里云百炼控制台</a> 获取，仅保存在本地浏览器存储中
+        </p>
+      </div>
+
+      <div class="form-group">
+        <label class="field-label" for="baseUrl">
+          <span class="label-tag">URL</span> API 端点
+        </label>
+        <input type="text" id="baseUrl" placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1" />
+        <p class="hint">默认使用阿里云 DashScope，如使用其他平台请修改</p>
+      </div>
+
+      <div class="form-group">
+        <label class="field-label" for="model">
+          <span class="label-tag">MDL</span> 模型名称
+        </label>
+        <input type="text" id="model" placeholder="qwen-plus" />
+      </div>
+
+      <div class="test-row">
+        <button id="btn-test-api" class="btn-secondary">
+          <span>▷</span> 测试连接
+        </button>
+        <span id="test-result" class="test-result"></span>
+      </div>
+    </section>
+
+    <!-- ── 翻译配置 ─────────────────────────── -->
+    <section class="card">
+      <div class="card-header">
+        <span class="card-icon">⬡</span>
+        <span class="card-title">TRANSLATE_CONFIG</span>
+        <span class="card-line"></span>
+      </div>
+
+      <div class="form-group">
+        <label class="field-label" for="targetLang">
+          <span class="label-tag">LANG</span> 目标语言
+        </label>
+        <select id="targetLang">
+          <option value="中文">中文（简体）</option>
+          <option value="繁體中文">中文（繁體）</option>
+          <option value="English">英文</option>
+          <option value="日本語">日语</option>
+          <option value="한국어">韩语</option>
+          <option value="Français">法语</option>
+          <option value="Deutsch">德语</option>
+          <option value="Español">西班牙语</option>
+          <option value="Русский">俄语</option>
+          <option value="العربية">阿拉伯语</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label class="field-label">
+          <span class="label-tag">STY</span> 翻译风格
+        </label>
+        <div class="radio-group">
+          <label class="radio-item">
+            <input type="radio" name="style" value="formal" />
+            <span class="radio-custom"></span>
+            <span class="radio-label">正式（默认）</span>
+          </label>
+          <label class="radio-item">
+            <input type="radio" name="style" value="casual" />
+            <span class="radio-custom"></span>
+            <span class="radio-label">口语化</span>
+          </label>
+          <label class="radio-item">
+            <input type="radio" name="style" value="academic" />
+            <span class="radio-custom"></span>
+            <span class="radio-label">学术严谨</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="field-label" for="customPrompt">
+          <span class="label-tag">SYS</span> 自定义 System Prompt（可选）
+        </label>
+        <div class="textarea-wrap">
+          <div class="textarea-header">
+            <span class="dot red"></span>
+            <span class="dot yellow"></span>
+            <span class="dot green"></span>
+            <span class="textarea-file">system.prompt</span>
+          </div>
+          <textarea id="customPrompt" rows="4"
+            placeholder="留空则使用默认提示词。填写后将完全覆盖默认提示词。&#10;例：请将以下内容翻译成中文，保持专业术语不变。"></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── 显示配置 ─────────────────────────── -->
+    <section class="card">
+      <div class="card-header">
+        <span class="card-icon">⬡</span>
+        <span class="card-title">DISPLAY_CONFIG</span>
+        <span class="card-line"></span>
+      </div>
+
+      <div class="form-group">
+        <label class="field-label" for="splitRatio">
+          <span class="label-tag">RAT</span> 右侧翻译面板宽度
+          <span class="ratio-val accent" id="ratio-display">50%</span>
+        </label>
+        <input type="range" id="splitRatio" min="25" max="75" step="5" value="50" />
+        <div class="range-labels">
+          <span>25%</span><span>50%</span><span>75%</span>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="toggle-label">
+          <div class="toggle-info">
+            <span class="field-label">
+              <span class="label-tag">HLT</span> 段落颜色高亮
+            </span>
+            <span class="hint" style="margin:0">悬停时对应段落高亮</span>
+          </div>
+          <div class="toggle-wrap">
+            <input type="checkbox" id="highlightEnabled" />
+            <span class="toggle-slider"></span>
+          </div>
+        </label>
+      </div>
+    </section>
+
+    <!-- 操作按钮 -->
+    <div class="btn-row">
+      <button id="btn-save" class="btn-primary">
+        <span>◈</span> 保存设置
+      </button>
+      <button id="btn-reset" class="btn-danger">
+        <span>↺</span> 恢复默认
+      </button>
+    </div>
+  </div>
+
+  <script src="options.js"></script>
+</body>
+</html>

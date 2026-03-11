@@ -1,0 +1,19 @@
+# Node
+node_modules/
+npm-debug.log*
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Chrome Extension build artifacts
+*.crx
+*.pem
+*.zip
+
+# Editor
+.idea/
+.vscode/
+*.swp
+*.swo

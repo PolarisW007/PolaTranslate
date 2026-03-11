@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PolaTranslate</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <!-- 背景装饰网格 -->
+  <div class="bg-grid"></div>
+  <!-- 右上角辉光 -->
+  <div class="bg-glow"></div>
+
+  <!-- 头部 -->
+  <div class="header">
+    <div class="logo-group">
+      <span class="logo-icon">◈</span>
+      <span class="logo-text">POLA<span class="logo-accent">TRANSLATE</span></span>
+    </div>
+    <button class="icon-btn" id="open-options" title="设置">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="3"/><path d="M19.07 4.93A10 10 0 1 1 4.93 19.07M19.07 4.93L4.93 19.07"/>
+        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+      </svg>
+    </button>
+  </div>
+
+  <!-- 状态行 -->
+  <div class="status-row" id="status-row">
+    <span class="status-dot" id="status-dot"></span>
+    <span class="status-label" id="status-label">STANDBY</span>
+    <span class="status-tag">READY</span>
+  </div>
+
+  <!-- 主按钮 -->
+  <button class="btn-main" id="btn-toggle">
+    <span class="btn-icon">▶</span>
+    <span class="btn-text">开始翻译</span>
+    <span class="btn-shine"></span>
+  </button>
+
+  <!-- 分隔线 -->
+  <div class="divider">
+    <span class="divider-label">CONFIG</span>
+  </div>
+
+  <!-- 配置信息 -->
+  <div class="info-grid">
+    <div class="info-item">
+      <span class="info-key">LANG</span>
+      <span class="info-val" id="info-lang">-</span>
+    </div>
+    <div class="info-item">
+      <span class="info-key">STYLE</span>
+      <span class="info-val" id="info-style">-</span>
+    </div>
+    <div class="info-item info-item--full">
+      <span class="info-key">API_KEY</span>
+      <span class="info-val" id="info-key">-</span>
+    </div>
+  </div>
+
+  <!-- 无 Key 提示 -->
+  <div class="tip-bar" id="no-key-tip" style="display:none">
+    <span class="tip-icon">!</span>
+    <span>请先 <a id="tip-open-options" href="#">配置 API Key</a> 才能使用翻译</span>
+  </div>
+
+  <!-- 快捷键提示 -->
+  <div class="shortcut-row">
+    <span class="shortcut-label">SHORTCUT</span>
+    <kbd class="kbd">Alt+T</kbd>
+    <span class="shortcut-desc">切换翻译</span>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
