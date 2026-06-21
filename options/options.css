@@ -344,6 +344,13 @@ textarea {
 textarea:focus { color: #cbd5e1; }
 textarea::placeholder { color: #2a4a6a; }
 
+.token-plan-fields {
+  display: none;
+}
+.token-plan-fields.is-active {
+  display: block;
+}
+
 /* ── 单选按钮组 ─────────────────────────── */
 .radio-group { display: flex; gap: 12px; flex-wrap: wrap; }
 .radio-item {

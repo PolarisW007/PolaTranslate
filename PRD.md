@@ -23,10 +23,10 @@
 
 ## 二、产品定位
 
-**PolaTranslate**：基于 Qwen3.5-Plus 的 Chrome 网页左右分栏对照翻译插件
+**PolaTranslate**：支持多家 OpenAI-compatible 模型供应商的 Chrome 网页左右分栏对照翻译插件
 
 - **目标用户**：研究人员、语言学习者、需要阅读大量外语资料的专业人士
-- **核心差异**：分栏显示 + 接入用户自己的 Qwen3.5-Plus API Key，完全私有化
+- **核心差异**：分栏显示 + 接入用户自己的模型供应商 API Key，完全私有化
 
 ---
 
@@ -45,10 +45,10 @@
 - 支持主流内容网站：Medium、Wikipedia、GitHub、arxiv、新闻网站等
 - 保留原始格式：标题层级、粗体、代码块、列表
 
-#### F3. Qwen3.5-Plus API 接入
-- 用户在插件设置页输入自己的 **DashScope API Key**
-- 调用端点：`https://dashscope.aliyuncs.com/compatible-mode/v1`（OpenAI 兼容格式）
-- 模型：`qwen3.5-plus`
+#### F3. 多供应商 API 接入
+- 用户在插件设置页选择供应商并输入自己的 **API Key**
+- 支持阿里云 DashScope、MiniMax、Xiaomi MiMo、GLM / Z.AI、Kimi / Moonshot、DeepSeek、自定义 OpenAI-compatible 端点
+- 支持标准 API 与 Token Plan 两类调用计划；Token Plan 可配置专用 Base URL 和专用 Key
 - 支持流式输出（Streaming），实现逐段翻译渐入效果
 
 #### F4. 翻译语言配置
@@ -89,7 +89,7 @@
 |-----|---------|-----|
 | 插件框架 | Chrome Extension Manifest V3 | 最新标准，长期支持 |
 | 前端 | 原生 JS + CSS（无框架依赖） | 轻量，避免打包复杂度 |
-| AI 调用 | OpenAI 兼容 REST API | Qwen3.5-Plus DashScope |
+| AI 调用 | OpenAI 兼容 REST API | 多供应商 Chat Completions |
 | 内容提取 | Mozilla Readability.js | 同 Firefox Reader Mode |
 | 存储 | Chrome Storage API | 保存 API Key、设置项 |
 
@@ -127,7 +127,7 @@ PolaTranslatePlugin/
     → content.js 提取页面正文（Readability）
     → 按段落分块（每块约 500 token）
     → 发送到 background service_worker
-    → service_worker 调用 Qwen3.5-Plus API（流式）
+    → service_worker 或 content 调用当前供应商 Chat Completions API（流式）
     → 逐段返回译文到 content.js
     → content.js 渲染右侧分栏，同步高亮
 ```
@@ -168,4 +168,4 @@ PolaTranslatePlugin/
 2. **翻译粒度**：按段落翻译，整页显示时，多次调用
 3. **选中翻译**：否需要支持选中部分文字单独翻译（气泡框）
 4. **是否需要历史记录**：记录已翻译的页面
-5. **API Key 来源**：提供配置，默认是阿里云 DashScope 的 API KEY，用户如果要切换，用户自行提供KEY和token
+5. **API Key 来源**：用户自行在供应商控制台获取，插件不内置默认 Key；Token Plan 使用对应供应商的专用 Key / Base URL

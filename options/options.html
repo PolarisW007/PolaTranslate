@@ -39,26 +39,73 @@
       </div>
 
       <div class="form-group">
+        <label class="field-label" for="provider">
+          <span class="label-tag">LLM</span> API 供应商
+        </label>
+        <select id="provider"></select>
+        <p class="hint" id="provider-docs"></p>
+      </div>
+
+      <div class="form-group">
+        <label class="field-label">
+          <span class="label-tag">PLAN</span> 调用计划
+        </label>
+        <div class="radio-group">
+          <label class="radio-item">
+            <input type="radio" name="planMode" value="standard" />
+            <span class="radio-custom"></span>
+            <span class="radio-label">标准 API</span>
+          </label>
+          <label class="radio-item">
+            <input type="radio" name="planMode" value="tokenPlan" />
+            <span class="radio-custom"></span>
+            <span class="radio-label">Token Plan</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="form-group">
         <label class="field-label" for="apiKey">
-          <span class="label-tag">KEY</span> DashScope API Key
+          <span class="label-tag">KEY</span> 标准 API Key
         </label>
         <div class="input-row">
-          <input type="password" id="apiKey" placeholder="sk-xxxxxxxxxxxxxxxxxxxxxxxx" autocomplete="off" />
+          <input type="password" id="apiKey" placeholder="API Key" autocomplete="off" />
           <button id="btn-show-key" class="icon-btn-sm" title="显示/隐藏">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
         </div>
         <p class="hint">
-          在 <a href="https://dashscope.aliyun.com" target="_blank">阿里云百炼控制台</a> 获取，仅保存在本地浏览器存储中
+          Key 仅保存在本地浏览器存储中；源码不会内置默认 Key
         </p>
       </div>
 
       <div class="form-group">
         <label class="field-label" for="baseUrl">
-          <span class="label-tag">URL</span> API 端点
+          <span class="label-tag">URL</span> 标准 API 端点
         </label>
         <input type="text" id="baseUrl" placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1" />
-        <p class="hint">默认使用阿里云 DashScope，如使用其他平台请修改</p>
+        <p class="hint" id="base-url-hint"></p>
+      </div>
+
+      <div class="form-group token-plan-fields">
+        <label class="field-label" for="tokenPlanApiKey">
+          <span class="label-tag">TPK</span> Token Plan API Key
+        </label>
+        <div class="input-row">
+          <input type="password" id="tokenPlanApiKey" placeholder="Token Plan API Key" autocomplete="off" />
+          <button id="btn-show-token-key" class="icon-btn-sm" title="显示/隐藏">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+          </button>
+        </div>
+        <p class="hint">Token Plan 通常有专用 Key 或专用 Base URL，请以供应商控制台为准</p>
+      </div>
+
+      <div class="form-group token-plan-fields">
+        <label class="field-label" for="tokenPlanBaseUrl">
+          <span class="label-tag">TPU</span> Token Plan 端点
+        </label>
+        <input type="text" id="tokenPlanBaseUrl" placeholder="https://token-plan-cn.xiaomimimo.com/v1" />
+        <p class="hint" id="token-plan-url-hint"></p>
       </div>
 
       <div class="form-group">
@@ -188,6 +235,7 @@
     </div>
   </div>
 
+  <script src="../lib/provider-presets.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

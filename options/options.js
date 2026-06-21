@@ -1,43 +1,126 @@
-const DEFAULTS = {
-  apiKey: 'sk-2c0a2ddb81274520a407bface4d2669f',
-  baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-  model: 'qwen-plus',
-  targetLang: '中文',
-  style: 'formal',
-  customPrompt: '',
-  highlightEnabled: true,
-  splitRatio: 50
-};
+const DEFAULTS = PolaProviders.DEFAULTS;
+let currentSettings = PolaProviders.normalizeSettings(DEFAULTS);
+let renderedProviderId = currentSettings.provider;
+
+function providerOptionsHtml() {
+  return Object.values(PolaProviders.PROVIDERS)
+    .map(provider => `<option value="${provider.id}">${provider.label}</option>`)
+    .join('');
+}
+
+function setModelDatalist(providerId) {
+  const provider = PolaProviders.getProvider(providerId);
+  const input = document.getElementById('model');
+  input.setAttribute('list', 'model-options');
+
+  let list = document.getElementById('model-options');
+  if (!list) {
+    list = document.createElement('datalist');
+    list.id = 'model-options';
+    document.body.appendChild(list);
+  }
+  list.innerHTML = provider.models.map(model => `<option value="${model}"></option>`).join('');
+}
 
 async function loadSettings() {
-  const config = await new Promise(resolve => chrome.storage.local.get(DEFAULTS, resolve));
+  const stored = await new Promise(resolve => chrome.storage.local.get(DEFAULTS, resolve));
+  currentSettings = PolaProviders.normalizeSettings(stored);
+  chrome.storage.local.set(currentSettings);
 
-  document.getElementById('apiKey').value = config.apiKey;
-  document.getElementById('baseUrl').value = config.baseUrl;
-  document.getElementById('model').value = config.model;
-  document.getElementById('targetLang').value = config.targetLang;
-  document.getElementById('customPrompt').value = config.customPrompt;
-  document.getElementById('highlightEnabled').checked = config.highlightEnabled;
-  document.getElementById('splitRatio').value = config.splitRatio;
-  document.getElementById('ratio-display').textContent = `${config.splitRatio}%`;
+  document.getElementById('provider').innerHTML = providerOptionsHtml();
+  renderProviderConfig(currentSettings.provider);
 
-  const styleRadios = document.querySelectorAll('input[name="style"]');
-  styleRadios.forEach(r => { r.checked = r.value === config.style; });
+  document.getElementById('targetLang').value = currentSettings.targetLang;
+  document.getElementById('customPrompt').value = currentSettings.customPrompt;
+  document.getElementById('highlightEnabled').checked = currentSettings.highlightEnabled;
+  document.getElementById('splitRatio').value = currentSettings.splitRatio;
+  document.getElementById('ratio-display').textContent = `${currentSettings.splitRatio}%`;
+
+  document.querySelectorAll('input[name="style"]').forEach(radio => {
+    radio.checked = radio.value === currentSettings.style;
+  });
+}
+
+function renderProviderConfig(providerId) {
+  const provider = PolaProviders.getProvider(providerId);
+  const providerConfig = PolaProviders.getProviderConfig(currentSettings, provider.id);
+  renderedProviderId = provider.id;
+
+  document.getElementById('provider').value = provider.id;
+  document.getElementById('apiKey').value = providerConfig.apiKey || '';
+  document.getElementById('baseUrl').value = providerConfig.baseUrl || provider.baseUrl;
+  document.getElementById('model').value = providerConfig.model || provider.model;
+  document.getElementById('tokenPlanApiKey').value = providerConfig.tokenPlanApiKey || '';
+  document.getElementById('tokenPlanBaseUrl').value = providerConfig.tokenPlanBaseUrl || provider.tokenPlanBaseUrl || provider.baseUrl;
+  document.querySelectorAll('input[name="planMode"]').forEach(radio => {
+    radio.checked = radio.value === (providerConfig.planMode || PolaProviders.STANDARD_PLAN);
+  });
+
+  const docs = document.getElementById('provider-docs');
+  docs.innerHTML = provider.docsUrl
+    ? `默认端点来自供应商公开文档：<a href="${provider.docsUrl}" target="_blank">${provider.docsUrl}</a>`
+    : '自定义供应商需填写 OpenAI-compatible Chat Completions 端点';
+
+  const baseHint = document.getElementById('base-url-hint');
+  const tokenPlanHint = document.getElementById('token-plan-url-hint');
+  if (provider.id === 'minimax') {
+    baseHint.textContent = 'Pola 当前项目默认使用 https://api.minimaxi.com/v1；如果你的 Key 来自国际站，可手动改为 https://api.minimax.io/v1';
+    tokenPlanHint.textContent = 'MiniMax sk-cp / Token Plan Key 建议优先使用 https://api.minimaxi.com/v1；国际站 Key 可改为 https://api.minimax.io/v1';
+  } else {
+    baseHint.textContent = '';
+    tokenPlanHint.textContent = '';
+  }
+
+  setModelDatalist(provider.id);
+  updatePlanFields();
+}
+
+function getSelectedPlanMode() {
+  return [...document.querySelectorAll('input[name="planMode"]')]
+    .find(radio => radio.checked)?.value || PolaProviders.STANDARD_PLAN;
+}
+
+function captureProviderForm() {
+  return {
+    apiKey: document.getElementById('apiKey').value.trim(),
+    baseUrl: document.getElementById('baseUrl').value.trim(),
+    model: document.getElementById('model').value.trim(),
+    planMode: getSelectedPlanMode(),
+    tokenPlanApiKey: document.getElementById('tokenPlanApiKey').value.trim(),
+    tokenPlanBaseUrl: document.getElementById('tokenPlanBaseUrl').value.trim()
+  };
+}
+
+function persistVisibleProviderInMemory() {
+  const providerId = renderedProviderId || currentSettings.provider;
+  currentSettings = PolaProviders.upsertProviderConfig(currentSettings, providerId, captureProviderForm());
 }
 
 function getFormValues() {
+  persistVisibleProviderInMemory();
   const style = [...document.querySelectorAll('input[name="style"]')]
-    .find(r => r.checked)?.value || 'formal';
-  return {
-    apiKey: document.getElementById('apiKey').value.trim(),
-    baseUrl: document.getElementById('baseUrl').value.trim() || DEFAULTS.baseUrl,
-    model: document.getElementById('model').value.trim() || DEFAULTS.model,
+    .find(radio => radio.checked)?.value || 'formal';
+  const active = PolaProviders.getActiveConfig(currentSettings);
+
+  return Object.assign({}, currentSettings, {
+    provider: active.provider,
+    apiKey: active.apiKey,
+    baseUrl: active.baseUrl,
+    model: active.model,
+    planMode: active.planMode,
     targetLang: document.getElementById('targetLang').value,
     style,
     customPrompt: document.getElementById('customPrompt').value.trim(),
     highlightEnabled: document.getElementById('highlightEnabled').checked,
     splitRatio: parseInt(document.getElementById('splitRatio').value, 10)
-  };
+  });
+}
+
+function updatePlanFields() {
+  const isTokenPlan = getSelectedPlanMode() === PolaProviders.TOKEN_PLAN;
+  document.querySelectorAll('.token-plan-fields').forEach(el => {
+    el.classList.toggle('is-active', isTokenPlan);
+  });
 }
 
 function showToast() {
@@ -46,14 +129,27 @@ function showToast() {
   setTimeout(() => toast.classList.remove('visible'), 2000);
 }
 
+document.getElementById('provider').addEventListener('change', (event) => {
+  persistVisibleProviderInMemory();
+  const nextProvider = event.target.value;
+  currentSettings.provider = nextProvider;
+  renderProviderConfig(nextProvider);
+});
+
+document.querySelectorAll('input[name="planMode"]').forEach(radio => {
+  radio.addEventListener('change', updatePlanFields);
+});
+
 document.getElementById('btn-save').addEventListener('click', () => {
   const values = getFormValues();
+  currentSettings = PolaProviders.normalizeSettings(values);
   chrome.storage.local.set(values, showToast);
 });
 
 document.getElementById('btn-reset').addEventListener('click', () => {
-  if (!confirm('确认恢复默认设置？API Key 也会被清空。')) return;
-  chrome.storage.local.set(DEFAULTS, () => {
+  if (!confirm('确认恢复默认设置？API Key 与 Token Plan Key 也会被清空。')) return;
+  currentSettings = PolaProviders.normalizeSettings(DEFAULTS);
+  chrome.storage.local.set(currentSettings, () => {
     loadSettings();
     showToast();
   });
@@ -64,19 +160,25 @@ document.getElementById('btn-show-key').addEventListener('click', () => {
   input.type = input.type === 'password' ? 'text' : 'password';
 });
 
-document.getElementById('splitRatio').addEventListener('input', (e) => {
-  document.getElementById('ratio-display').textContent = `${e.target.value}%`;
+document.getElementById('btn-show-token-key').addEventListener('click', () => {
+  const input = document.getElementById('tokenPlanApiKey');
+  input.type = input.type === 'password' ? 'text' : 'password';
+});
+
+document.getElementById('splitRatio').addEventListener('input', (event) => {
+  document.getElementById('ratio-display').textContent = `${event.target.value}%`;
 });
 
 // 测试 API 连接（委托给 service_worker 执行，避免 CORS）
 document.getElementById('btn-test-api').addEventListener('click', async () => {
-  const apiKey = document.getElementById('apiKey').value.trim();
-  const baseUrl = document.getElementById('baseUrl').value.trim() || DEFAULTS.baseUrl;
-  const model = document.getElementById('model').value.trim() || DEFAULTS.model;
+  persistVisibleProviderInMemory();
+  const active = PolaProviders.getActiveConfig(currentSettings);
   const resultEl = document.getElementById('test-result');
 
-  if (!apiKey) {
-    resultEl.textContent = '请先填写 API Key';
+  if (!active.apiKey) {
+    resultEl.textContent = active.planMode === PolaProviders.TOKEN_PLAN
+      ? '请先填写 Token Plan API Key'
+      : '请先填写 API Key';
     resultEl.className = 'test-result error';
     return;
   }
@@ -86,12 +188,18 @@ document.getElementById('btn-test-api').addEventListener('click', async () => {
   try {
     const resp = await chrome.runtime.sendMessage({
       action: 'TEST_API',
-      apiKey,
-      baseUrl,
-      model
+      provider: active.provider,
+      apiKey: active.planMode === PolaProviders.TOKEN_PLAN ? '' : active.apiKey,
+      baseUrl: active.planMode === PolaProviders.TOKEN_PLAN
+        ? PolaProviders.getProviderConfig(currentSettings, active.provider).baseUrl
+        : active.baseUrl,
+      model: active.model,
+      planMode: active.planMode,
+      tokenPlanApiKey: active.planMode === PolaProviders.TOKEN_PLAN ? active.apiKey : '',
+      tokenPlanBaseUrl: active.planMode === PolaProviders.TOKEN_PLAN ? active.baseUrl : ''
     });
     if (resp.ok) {
-      resultEl.textContent = `✓ 连接成功：${resp.text}`;
+      resultEl.textContent = `✓ ${active.providerLabel} 连接成功：${resp.text}`;
       resultEl.className = 'test-result ok';
     } else {
       resultEl.textContent = `✗ 错误：${resp.error}`;

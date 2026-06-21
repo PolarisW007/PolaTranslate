@@ -1,14 +1,6 @@
 (() => {
-  const CONFIG_DEFAULTS = {
-    apiKey: 'sk-2c0a2ddb81274520a407bface4d2669f',
-    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    model: 'qwen-plus',
-    targetLang: '中文',
-    style: 'formal',
-    highlightEnabled: true,
-    splitRatio: 50,
-    customPrompt: ''
-  };
+  const CONFIG_DEFAULTS = PolaProviders.DEFAULTS;
+  const BUILD_VERSION = '1.1.6';
 
   let isActive = false;
   let cancelled = false;
@@ -86,7 +78,7 @@
     `;
     root.innerHTML = `
       <div id="pola-toolbar">
-        <span class="pola-logo">◈ POLA<span style="color:#94a3b8">TRANSLATE</span></span>
+        <span class="pola-logo">◈ POLA<span style="color:#94a3b8">TRANSLATE</span><span style="color:#4b6280;font-size:10px;margin-left:6px">v${BUILD_VERSION}</span></span>
         <div id="pola-progress-wrap"><div id="pola-progress-bar"></div></div>
         <span id="pola-status-text">READY</span>
         <button class="pola-btn pola-btn-cancel" id="pola-btn-cancel">CANCEL</button>
@@ -194,7 +186,7 @@
     content.appendChild(clonedBody);
 
     // 找出所有需要翻译的文本节点容器
-    const translatableNodes = getTranslatableNodes(clonedBody);
+    const translatableNodes = PolaContentUtils.getTranslatableNodes(clonedBody);
     console.log('[PolaTranslate] 需翻译节点数:', translatableNodes.length);
 
     if (translatableNodes.length === 0) {
@@ -206,40 +198,168 @@
     setStatus(`0/${translatableNodes.length}`);
     const cancelBtn = document.getElementById('pola-btn-cancel');
     if (cancelBtn) { cancelBtn.style.display = ''; cancelBtn.disabled = false; }
+    let successCount = 0;
+    let errorCount = 0;
+    let unchangedCount = 0;
+    let retryCount = 0;
+    let residueCount = 0;
+    let firstError = '';
+    let firstDebug = '';
+    let missingMetaCount = 0;
+    let completedCount = 0;
+    let repairedCount = 0;
+    let nextBatchIndex = 0;
+    const batchSize = 6;
+    const batches = chunkNodes(translatableNodes, batchSize);
+    const workerCount = Math.min(2, batches.length);
 
-    for (let i = 0; i < translatableNodes.length; i++) {
-      if (cancelled || !isActive) break;
-      const node = translatableNodes[i];
-      const originalText = node.textContent.trim();
-      if (!originalText) continue;
+    const processNodeTranslation = (node, originalText, translation) => {
+      const translated = translation.text;
+      PolaContentUtils.replaceTextInNode(node, translated);
+      const actualText = node.textContent.trim();
+      node.style.opacity = '1';
+      node.dataset.polaState = 'done';
+      successCount++;
+      if (translation.meta?.retried) retryCount++;
+      if (translation.meta?.englishResidue) residueCount++;
+      if (!translation.meta) missingMetaCount++;
+      if (!firstDebug && translation.meta) {
+        firstDebug = `src="${translation.meta.sourceSnippet || ''}" -> out="${translation.meta.resultSnippet || ''}"`;
+      }
+      if (normalizeComparableText(actualText) === normalizeComparableText(originalText)) {
+        unchangedCount++;
+        node.dataset.polaUnchanged = 'true';
+      }
+      if (PolaContentUtils.hasEnglishResidue(originalText, actualText, config.targetLang)) {
+        residueCount++;
+        node.dataset.polaResidue = 'true';
+        node.style.outline = '1px dashed rgba(245,158,11,0.75)';
+        node.style.outlineOffset = '2px';
+        if (!firstDebug) firstDebug = `src="${compactSnippet(originalText)}" -> dom="${compactSnippet(actualText)}"`;
+      }
+    };
 
-      // 标记为翻译中
-      node.dataset.polaState = 'loading';
-      node.style.opacity = '0.6';
+    const markNodeDone = () => {
+      completedCount++;
+      setProgress(Math.round((completedCount / translatableNodes.length) * 100));
+      setStatus(cancelled ? 'ABORTED' : `${completedCount}/${translatableNodes.length}`);
+    };
 
+    const processNode = async (node, originalText) => {
+      if (cancelled || !isActive) return;
+      if (!originalText) {
+        markNodeDone();
+        return;
+      }
       try {
-        const translated = await translateText(originalText);
-        if (cancelled || !isActive) break;
-        // 替换文本内容，保留子元素结构（如 <a>、<code>、<strong> 等）
-        replaceTextInNode(node, translated);
-        node.style.opacity = '1';
-        node.dataset.polaState = 'done';
+        const translation = await translateText(originalText);
+        if (cancelled || !isActive) return;
+        processNodeTranslation(node, originalText, translation);
       } catch (e) {
+        errorCount++;
+        if (!firstError) firstError = e.message;
         node.style.opacity = '1';
         node.style.outline = '1px dashed rgba(239,68,68,0.5)';
         node.style.outlineOffset = '2px';
         node.title = `翻译失败: ${e.message}`;
         node.dataset.polaState = 'error';
       }
+      markNodeDone();
+    };
 
-      setProgress(Math.round(((i + 1) / translatableNodes.length) * 100));
-      setStatus(cancelled ? 'ABORTED' : `${i + 1}/${translatableNodes.length}`);
-    }
+    const processBatch = async (batch) => {
+      const items = [];
+      for (const item of batch) {
+        const originalText = item.node.textContent.trim();
+        item.originalText = originalText;
+        if (!originalText) continue;
+        item.node.dataset.polaState = 'loading';
+        item.node.style.opacity = '0.6';
+        items.push({ id: item.index, text: originalText });
+      }
+      if (items.length === 0) {
+        batch.forEach(markNodeDone);
+        return;
+      }
+
+      try {
+        const translations = await translateTextBatch(items);
+        const byId = new Map(translations.map(item => [item.id, item]));
+        for (const item of batch) {
+          if (cancelled || !isActive) return;
+          const translation = byId.get(item.index);
+          if (!item.originalText) {
+            markNodeDone();
+            continue;
+          }
+          if (!translation) {
+            await processNode(item.node, item.originalText);
+            continue;
+          }
+          if (!translation.result || translation.meta?.englishResidue) {
+            await processNode(item.node, item.originalText);
+            continue;
+          }
+          processNodeTranslation(item.node, item.originalText, {
+            text: translation.result?.trim() || '',
+            meta: translation.meta || null
+          });
+          markNodeDone();
+        }
+      } catch (_) {
+        for (const item of batch) {
+          if (cancelled || !isActive) return;
+          await processNode(item.node, item.originalText || item.node.textContent.trim());
+        }
+      }
+    };
+
+    const workers = Array.from({ length: workerCount }, async () => {
+      while (!cancelled && isActive) {
+        const index = nextBatchIndex++;
+        if (index >= batches.length) break;
+        await processBatch(batches[index]);
+      }
+    });
+    await Promise.all(workers);
 
     if (!cancelled && isActive) {
-      setStatus('DONE ✓');
       setProgress(100);
       if (cancelBtn) cancelBtn.style.display = 'none';
+      let panelResidue = findPanelEnglishResidue(clonedBody);
+      if (panelResidue) {
+        const recovered = await translateResidualEnglishBlocks(clonedBody);
+        if (recovered.count > 0) {
+          repairedCount += recovered.count;
+          retryCount += recovered.retryCount;
+          residueCount += recovered.residueCount;
+          if (!firstDebug && recovered.debug) firstDebug = recovered.debug;
+          panelResidue = findPanelEnglishResidue(clonedBody);
+        }
+      }
+      if (panelResidue) {
+        residueCount++;
+        if (!firstDebug) firstDebug = `panel="${panelResidue}"`;
+      }
+      if (successCount === 0 && errorCount > 0) {
+        setStatus(`FAILED ${errorCount}/${translatableNodes.length}`);
+        showToast(`翻译失败：${firstError || 'API 请求失败'}`);
+      } else if (errorCount > 0) {
+        setStatus(`PARTIAL ${completedCount}/${translatableNodes.length}`);
+        showToast(`部分翻译失败：${errorCount} 段失败，首个错误：${firstError || '未知错误'}`);
+      } else if (residueCount > 0) {
+        const metaSuffix = missingMetaCount ? ` M${missingMetaCount}` : '';
+        setStatus(`RESIDUE ${residueCount}/${translatableNodes.length}${metaSuffix}`);
+        showToast(`检测到英文残留：${firstDebug || '请尝试 MiniMax-M2.7 或清空自定义 Prompt'}`);
+      } else if (unchangedCount === successCount && successCount > 0 && config.targetLang !== 'English') {
+        setStatus('NO CHANGE');
+        showToast(`模型返回内容与原文基本一致。请确认目标语言是 ${config.targetLang}，或尝试重新测试 API。`);
+      } else {
+        const retrySuffix = retryCount ? ` R${retryCount}` : '';
+        const metaSuffix = missingMetaCount ? ` M${missingMetaCount}` : '';
+        const repairSuffix = repairedCount ? ` +${repairedCount}` : '';
+        setStatus(`DONE ${config.targetLang || ''}${retrySuffix}${repairSuffix}${metaSuffix} ✓`.trim());
+      }
     }
   }
 
@@ -375,81 +495,34 @@
     return clone;
   }
 
-  // ── 获取所有可翻译的叶子节点 ──
-  function getTranslatableNodes(root) {
-    const selector = 'p, h1, h2, h3, h4, h5, h6, li, td, th, blockquote, figcaption, dt, dd';
-
-    // 包含 root 本身（如果它就是段落/标题）
-    const candidates = [];
-    if (root.matches && root.matches(selector)) candidates.push(root);
-    candidates.push(...root.querySelectorAll(selector));
-
-    // 去重（Set 按引用去重）
-    const seen = new Set();
-    const nodes = [];
-    for (const node of candidates) {
-      if (seen.has(node)) continue;
-      seen.add(node);
-
-      // 跳过 pre/code 块内部
-      if (node.closest('pre') || node.closest('code')) continue;
-      if (node.dataset.polaSkip === 'true') continue;
-
-      // 跳过嵌套（如 li 里的 p，避免重复翻译）
-      if (node.tagName === 'P' && node.closest('li')) continue;
-
-      const text = node.textContent.trim();
-      if (text.length < 3) continue;
-      // 跳过纯数字/符号行
-      if (/^[\d\s\-\.,:;\/\(\)\[\]]+$/.test(text)) continue;
-
-      nodes.push(node);
-    }
-    return nodes;
-  }
-
   // ── 翻译文本（非流式，每段独立调用）──
   async function translateText(text) {
-    const resp = await fetch(`${config.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${config.apiKey}`
-      },
-      body: JSON.stringify({
-        model: config.model,
-        messages: [
-          { role: 'system', content: buildSystemPrompt(config) },
-          { role: 'user', content: text }
-        ],
-        stream: false,
-        max_tokens: 1000
-      })
+    const resp = await chrome.runtime.sendMessage({
+      action: 'TRANSLATE_TEXT',
+      text
     });
 
-    if (!resp.ok) {
-      const err = await resp.json().catch(() => ({}));
-      throw new Error(err.error?.message || `HTTP ${resp.status}`);
+    if (!resp || resp.error) {
+      throw new Error(resp?.error || 'TRANSLATE_TEXT_FAILED');
     }
 
-    const data = await resp.json();
-    return data.choices?.[0]?.message?.content?.trim() || '';
+    return {
+      text: resp.result?.trim() || '',
+      meta: resp.meta || null
+    };
   }
 
-  // ── 将译文写回节点（保留子元素，只替换纯文本部分）──
-  function replaceTextInNode(node, translatedText) {
-    // 如果节点只有纯文本（无子元素），直接替换
-    const hasChildElements = [...node.childNodes].some(n => n.nodeType === Node.ELEMENT_NODE);
-    if (!hasChildElements) {
-      node.textContent = translatedText;
-      return;
+  async function translateTextBatch(items) {
+    const resp = await chrome.runtime.sendMessage({
+      action: 'TRANSLATE_BATCH_TEXTS',
+      items
+    });
+
+    if (!resp || resp.error) {
+      throw new Error(resp?.error || 'TRANSLATE_BATCH_TEXTS_FAILED');
     }
 
-    // 有子元素（如 <a>、<strong>、<code>）时，只替换直接文本子节点
-    // 把译文整体设为 node 的文本，子元素追加在末尾
-    const childElements = [...node.childNodes].filter(n => n.nodeType === Node.ELEMENT_NODE);
-    node.textContent = translatedText;
-    childElements.forEach(el => node.appendChild(el));
+    return Array.isArray(resp.translations) ? resp.translations : [];
   }
 
   // ── 监听 SPA 路由变化（三重保障）──
@@ -629,7 +702,7 @@
       btn.textContent = '翻译中…'; btn.disabled = true;
       try {
         const translated = await translateText(selectedText);
-        resultEl.textContent = translated || '(无结果)';
+        resultEl.textContent = translated.text || '(无结果)';
       } catch (e) {
         resultEl.textContent = `错误: ${e.message}`;
       }
@@ -660,17 +733,157 @@
     setTimeout(() => t.classList.remove('visible'), 4000);
   }
 
-  function buildSystemPrompt(cfg) {
-    if (cfg.customPrompt) return cfg.customPrompt;
-    const styleMap = { formal: '正式、专业', casual: '口语化、自然', academic: '学术、严谨' };
-    return `你是专业翻译助手。将以下文本翻译成${cfg.targetLang}，风格：${styleMap[cfg.style] || '正式、专业'}。只输出译文，不解释，不加前缀。`;
+  function normalizeComparableText(text) {
+    return String(text || '')
+      .replace(/\s+/g, ' ')
+      .replace(/[，。！？；：“”‘’]/g, match => ({
+        '，': ',', '。': '.', '！': '!', '？': '?', '；': ';', '：': ':',
+        '“': '"', '”': '"', '‘': "'", '’': "'"
+      })[match] || match)
+      .trim()
+      .toLowerCase();
   }
+
+  function chunkNodes(nodes, size) {
+    const chunks = [];
+    for (let i = 0; i < nodes.length; i += size) {
+      chunks.push(nodes.slice(i, i + size).map((node, offset) => ({
+        node,
+        index: i + offset,
+        originalText: ''
+      })));
+    }
+    return chunks;
+  }
+
+  function findPanelEnglishResidue(root) {
+    if (!isChineseTarget(config.targetLang)) return '';
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        const text = compactSnippet(node.textContent || '');
+        if (text.length < 18) return NodeFilter.FILTER_REJECT;
+        if (node.parentElement?.closest?.('pre, code, a, [data-pola-skip="true"]')) return NodeFilter.FILTER_REJECT;
+        if (PolaContentUtils.looksLikeEnglishSentence(text, config.targetLang)) return NodeFilter.FILTER_ACCEPT;
+        return NodeFilter.FILTER_REJECT;
+      }
+    });
+    const found = walker.nextNode();
+    return found ? compactSnippet(found.textContent) : '';
+  }
+
+  async function translateResidualEnglishBlocks(root) {
+    const elements = findResidualEnglishElements(root).slice(0, 30);
+    let count = 0;
+    let retryCount = 0;
+    let residueCount = 0;
+    let debug = '';
+
+    for (const element of elements) {
+      if (cancelled || !isActive) break;
+      const originalText = element.textContent.trim();
+      const fragments = PolaContentUtils.findEnglishResidueFragments(originalText, config.targetLang);
+      if (!originalText || fragments.length === 0) continue;
+
+      try {
+        element.dataset.polaState = 'rescue-loading';
+        element.style.opacity = '0.6';
+        const uniqueFragments = [...new Set(fragments)].slice(0, 8);
+        let repairedText = originalText;
+        for (const fragment of uniqueFragments) {
+          const translation = await translateText(fragment);
+          repairedText = replaceFragmentOnce(repairedText, fragment, translation.text);
+          if (translation.meta?.retried) retryCount++;
+        }
+        PolaContentUtils.replaceTextInNode(element, repairedText);
+        const actualText = element.textContent.trim();
+        element.style.opacity = '1';
+        element.dataset.polaState = 'rescue-done';
+        count++;
+        if (PolaContentUtils.findEnglishResidueFragments(actualText, config.targetLang).length > 0) {
+          residueCount++;
+          element.dataset.polaResidue = 'true';
+          element.style.outline = '1px dashed rgba(245,158,11,0.75)';
+          element.style.outlineOffset = '2px';
+        }
+        if (!debug) debug = `rescue src="${compactSnippet(originalText)}" -> out="${compactSnippet(actualText)}"`;
+      } catch (e) {
+        element.style.opacity = '1';
+        element.dataset.polaState = 'rescue-error';
+        element.title = `补翻失败: ${e.message}`;
+      }
+    }
+
+    return { count, retryCount, residueCount, debug };
+  }
+
+  function replaceFragmentOnce(text, fragment, replacement) {
+    const value = String(text || '');
+    const needle = String(fragment || '').trim();
+    const translated = String(replacement || '').trim();
+    if (!needle || !translated) return value;
+    const index = value.indexOf(needle);
+    if (index >= 0) {
+      return value.slice(0, index) + translated + value.slice(index + needle.length);
+    }
+    return value.replace(new RegExp(escapeRegExp(needle), 'i'), translated);
+  }
+
+  function findResidualEnglishElements(root) {
+    const seen = new Set();
+    const elements = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        const text = compactSnippet(node.textContent || '');
+        if (text.length < 18) return NodeFilter.FILTER_REJECT;
+        if (node.parentElement?.closest?.('pre, code, a, [data-pola-skip="true"]')) return NodeFilter.FILTER_REJECT;
+        if (PolaContentUtils.looksLikeEnglishSentence(text, config.targetLang)) return NodeFilter.FILTER_ACCEPT;
+        return NodeFilter.FILTER_REJECT;
+      }
+    });
+
+    while (walker.nextNode()) {
+      const textNode = walker.currentNode;
+      const element = nearestResidualBlock(textNode.parentElement);
+      if (!element || seen.has(element)) continue;
+      seen.add(element);
+      elements.push(element);
+    }
+
+    return elements;
+  }
+
+  function nearestResidualBlock(element) {
+    let current = element;
+    const root = document.getElementById('pola-content');
+    while (current && current !== root) {
+      const tag = String(current.tagName || '').toUpperCase();
+      if (/^(P|H1|H2|H3|H4|H5|H6|LI|BLOCKQUOTE|FIGCAPTION|TD|TH|DT|DD)$/.test(tag)) return current;
+      if (current.matches?.('[data-testid="tweetText"], [dir="auto"]')) return current;
+      const text = current.textContent || '';
+      if (text.length > 20 && text.length < 1200 && /^(DIV|SPAN)$/.test(tag)) return current;
+      current = current.parentElement;
+    }
+    return element;
+  }
+
+  function isChineseTarget(targetLang) {
+    return /中文|Chinese|繁體|简体|簡體/i.test(String(targetLang || ''));
+  }
+
+  function compactSnippet(text) {
+    return String(text || '').replace(/\s+/g, ' ').trim().slice(0, 140);
+  }
+
+  function escapeRegExp(text) {
+    return String(text).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
 
   async function getConfig() {
     return new Promise(resolve => {
       chrome.storage.local.get(CONFIG_DEFAULTS, cfg => {
         void chrome.runtime.lastError;
-        resolve(cfg || CONFIG_DEFAULTS);
+        resolve(PolaProviders.getActiveConfig(cfg || CONFIG_DEFAULTS));
       });
     });
   }
