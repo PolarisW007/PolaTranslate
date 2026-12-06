@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 
 const apiKey = process.env.MINIMAX_TOKEN_PLAN_API_KEY || process.env.MINIMAX_API_KEY;
 const baseUrl = process.env.MINIMAX_TOKEN_PLAN_BASE_URL || process.env.MINIMAX_BASE_URL || 'https://api.minimaxi.com/v1';
-const model = process.env.MINIMAX_MODEL || 'MiniMax-M3';
+const model = process.env.MINIMAX_MODEL || 'MiniMax-M3.1-Flash';
 
 if (!apiKey) {
   console.log(JSON.stringify({
