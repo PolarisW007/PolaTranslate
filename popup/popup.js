@@ -2,15 +2,16 @@ const styleLabels = { formal: '正式', casual: '口语', academic: '学术' };
 
 function init() {
   // 1. 先读配置
-  chrome.storage.local.get(PolaProviders.DEFAULTS, (storedConfig) => {
+  chrome.storage.local.get(Object.keys(PolaProviders.DEFAULTS), (storedConfig) => {
     void chrome.runtime.lastError;
     const config = PolaProviders.getActiveConfig(storedConfig || {});
 
     document.getElementById('info-lang').textContent = config.targetLang || '中文';
     document.getElementById('info-style').textContent = styleLabels[config.style] || '正式';
-    document.getElementById('info-provider').textContent = config.providerLabel || '阿里云 DashScope';
+    document.getElementById('info-provider').textContent = config.providerLabel;
+    document.getElementById('info-model').textContent = config.model || '未设置';
     document.getElementById('info-key').textContent = config.apiKey
-      ? `${config.apiKey.slice(0, 6)}…`
+      ? '已配置'
       : '未设置';
 
     if (!config.apiKey) {

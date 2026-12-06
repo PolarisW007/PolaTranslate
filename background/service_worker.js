@@ -1,7 +1,8 @@
 importScripts('../lib/provider-presets.js');
 
 // 默认配置。API Key 必须由用户在本地设置页填写，源码不内置任何密钥。
-const DEFAULT_CONFIG = PolaProviders.DEFAULTS;
+const SETTINGS_KEYS = Object.keys(PolaProviders.DEFAULTS);
+chrome.storage.local.setAccessLevel?.({ accessLevel: 'TRUSTED_CONTEXTS' });
 
 // 安全发送消息，忽略"接收端不存在"的错误
 function safeSend(tabId, msg) {
@@ -25,7 +26,7 @@ chrome.runtime.onInstalled.addListener(() => {
   });
 
   // 初始化非敏感默认值，避免覆盖用户已保存的 Key。
-  chrome.storage.local.get(DEFAULT_CONFIG, (result) => {
+  chrome.storage.local.get(SETTINGS_KEYS, (result) => {
     const normalized = PolaProviders.normalizeSettings(result);
     chrome.storage.local.set(normalized);
   });
@@ -76,8 +77,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
 
   if (msg.action === 'GET_CONFIG') {
-    chrome.storage.local.get(DEFAULT_CONFIG, (config) => {
-      sendResponse(PolaProviders.getActiveConfig(config));
+    chrome.storage.local.get(SETTINGS_KEYS, (config) => {
+      const { apiKey, targetLang, splitRatio } = PolaProviders.getActiveConfig(config);
+      sendResponse({ hasApiKey: Boolean(apiKey), targetLang, splitRatio });
     });
     return true;
   }
@@ -93,7 +95,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 // 翻译单段文本（选中气泡翻译），非流式
 async function handleTranslateText(msg) {
   const storedConfig = await new Promise(resolve =>
-    chrome.storage.local.get(DEFAULT_CONFIG, resolve)
+    chrome.storage.local.get(SETTINGS_KEYS, resolve)
   );
   const config = PolaProviders.getActiveConfig(storedConfig);
   if (!config.apiKey) return { error: 'NO_API_KEY' };
@@ -103,7 +105,7 @@ async function handleTranslateText(msg) {
     if (!translation.result) return { error: 'EMPTY_TRANSLATION', meta: translation.meta };
     if (translation.meta.englishResidue) {
       return {
-        error: `ENGLISH_RESIDUE_AFTER_RETRY: 模型重试后仍返回英文，请尝试 MiniMax-M2.7 或检查自定义 Prompt。输出片段：${translation.meta.resultSnippet}`,
+        error: `ENGLISH_RESIDUE_AFTER_RETRY: 模型重试后仍返回英文，请检查模型或自定义 Prompt。输出片段：${translation.meta.resultSnippet}`,
         meta: translation.meta
       };
     }
@@ -115,7 +117,7 @@ async function handleTranslateText(msg) {
 
 async function handleTranslateBatchTexts(msg) {
   const storedConfig = await new Promise(resolve =>
-    chrome.storage.local.get(DEFAULT_CONFIG, resolve)
+    chrome.storage.local.get(SETTINGS_KEYS, resolve)
   );
   const config = PolaProviders.getActiveConfig(storedConfig);
   if (!config.apiKey) return { error: 'NO_API_KEY' };
@@ -277,7 +279,7 @@ function parseBatchTranslationJson(text) {
 // 流式翻译段落，结果通过 safeSend 推回 content script
 async function handleTranslateChunk(msg, tabId) {
   const storedConfig = await new Promise(resolve =>
-    chrome.storage.local.get(DEFAULT_CONFIG, resolve)
+    chrome.storage.local.get(SETTINGS_KEYS, resolve)
   );
   const config = PolaProviders.getActiveConfig(storedConfig);
 
@@ -291,7 +293,7 @@ async function handleTranslateChunk(msg, tabId) {
     const request = PolaProviders.buildChatRequest(config, [
       { role: 'system', content: buildSystemPrompt(config) },
       { role: 'user', content: msg.text }
-    ], { stream: true });
+    ], { stream: true, maxTokens: estimateMaxTokens(msg.text) });
     resp = await fetch(request.url, request.init);
   } catch (e) {
     safeSend(tabId, { action: 'CHUNK_ERROR', chunkId: msg.chunkId, error: e.message });
@@ -409,6 +411,7 @@ function estimateMaxTokens(text) {
 // 测试 API 连接（由 options 页面委托，避免 CORS）
 async function handleTestApi(msg) {
   const config = PolaProviders.getActiveConfig({
+    settingsVersion: PolaProviders.DEFAULTS.settingsVersion,
     provider: msg.provider,
     providerConfigs: {
       [msg.provider]: {
@@ -424,25 +427,26 @@ async function handleTestApi(msg) {
   try {
     const request = PolaProviders.buildChatRequest(config, [
       { role: 'user', content: 'Say "OK" only.' }
-    ], { maxTokens: 5, stream: false });
-    const resp = await fetch(request.url, request.init);
-    if (resp.ok) {
-      const data = await resp.json();
-      const text = data.choices?.[0]?.message?.content || '(empty)';
-      return { ok: true, text };
-    } else {
-      const err = await resp.json().catch(() => ({}));
-      return { ok: false, error: formatApiError(config, err, resp.status) };
+    ], { maxTokens: 256, stream: false });
+    const resp = await fetch(request.url, { ...request.init, signal: AbortSignal.timeout(25_000) });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || data.error || data.base_resp?.status_code) {
+      return { ok: false, error: formatApiError(config, data, resp.status) };
     }
+
+    const text = sanitizeTranslationOutput(data.choices?.[0]?.message);
+    if (!text) return { ok: false, error: '模型未返回正文，请检查模型配置后重试。' };
+    return { ok: true, text };
   } catch (e) {
     return { ok: false, error: e.message };
   }
 }
 
 function formatApiError(config, err, status) {
-  const rawMessage = err.error?.message || err.message || `HTTP ${status}`;
-  const code = err.error?.code || err.error?.type || err.code || '';
-  const message = code ? `${rawMessage} (${code})` : rawMessage;
+  const rawMessage = err.error?.message || err.base_resp?.status_msg || err.message || `HTTP ${status}`;
+  const code = err.error?.code || err.base_resp?.status_code || err.error?.type || err.code || '';
+  const details = code ? `${rawMessage} (${code})` : rawMessage;
+  const message = config.apiKey ? details.replaceAll(config.apiKey, '[已隐藏]') : details;
 
   if (config.provider === 'minimax' && /2049|invalid api key/i.test(message)) {
     return `${message}。MiniMax 返回 2049 表示 Key 无效或未激活；如果你使用 sk-cp 开头的 Coding/Token Plan Key，请确认它在 MiniMax 控制台已开通 Chat Completions/OpenAI-compatible 文本模型权限，且不能和开放平台普通 API Key 混用。`;

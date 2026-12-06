@@ -1,6 +1,5 @@
 (() => {
-  const CONFIG_DEFAULTS = PolaProviders.DEFAULTS;
-  const BUILD_VERSION = '1.1.6';
+  const BUILD_VERSION = chrome.runtime.getManifest().version;
 
   let isActive = false;
   let cancelled = false;
@@ -32,7 +31,7 @@
   async function activate() {
     if (isActive) return;
     config = await getConfig();
-    if (!config.apiKey) {
+    if (!config?.hasApiKey) {
       showToast('⚠️ 请先在设置页配置 API Key');
       chrome.runtime.openOptionsPage();
       return;
@@ -350,7 +349,7 @@
       } else if (residueCount > 0) {
         const metaSuffix = missingMetaCount ? ` M${missingMetaCount}` : '';
         setStatus(`RESIDUE ${residueCount}/${translatableNodes.length}${metaSuffix}`);
-        showToast(`检测到英文残留：${firstDebug || '请尝试 MiniMax-M2.7 或清空自定义 Prompt'}`);
+        showToast(`检测到英文残留：${firstDebug || '请检查模型或清空自定义 Prompt'}`);
       } else if (unchangedCount === successCount && successCount > 0 && config.targetLang !== 'English') {
         setStatus('NO CHANGE');
         showToast(`模型返回内容与原文基本一致。请确认目标语言是 ${config.targetLang}，或尝试重新测试 API。`);
@@ -879,12 +878,7 @@
   }
 
 
-  async function getConfig() {
-    return new Promise(resolve => {
-      chrome.storage.local.get(CONFIG_DEFAULTS, cfg => {
-        void chrome.runtime.lastError;
-        resolve(PolaProviders.getActiveConfig(cfg || CONFIG_DEFAULTS));
-      });
-    });
+  function getConfig() {
+    return chrome.runtime.sendMessage({ action: 'GET_CONFIG' }).catch(() => null);
   }
 })();

@@ -8,24 +8,24 @@ function providerOptionsHtml() {
     .join('');
 }
 
-function setModelDatalist(providerId) {
-  const provider = PolaProviders.getProvider(providerId);
-  const input = document.getElementById('model');
-  input.setAttribute('list', 'model-options');
+function renderModelPicker(provider, model) {
+  const picker = document.getElementById('model-preset');
+  picker.replaceChildren();
+  for (const id of provider.models) picker.add(new Option(id, id));
+  picker.add(new Option('自定义模型…', ''));
+  picker.value = provider.models.includes(model) ? model : '';
+  document.getElementById('model').value = picker.value ? '' : model;
+  updateModelFields();
+}
 
-  let list = document.getElementById('model-options');
-  if (!list) {
-    list = document.createElement('datalist');
-    list.id = 'model-options';
-    document.body.appendChild(list);
-  }
-  list.innerHTML = provider.models.map(model => `<option value="${model}"></option>`).join('');
+function updateModelFields() {
+  const hasPreset = Boolean(document.getElementById('model-preset').value);
+  document.getElementById('custom-model-field').hidden = hasPreset;
 }
 
 async function loadSettings() {
-  const stored = await new Promise(resolve => chrome.storage.local.get(DEFAULTS, resolve));
+  const stored = await new Promise(resolve => chrome.storage.local.get(Object.keys(DEFAULTS), resolve));
   currentSettings = PolaProviders.normalizeSettings(stored);
-  chrome.storage.local.set(currentSettings);
 
   document.getElementById('provider').innerHTML = providerOptionsHtml();
   renderProviderConfig(currentSettings.provider);
@@ -49,7 +49,7 @@ function renderProviderConfig(providerId) {
   document.getElementById('provider').value = provider.id;
   document.getElementById('apiKey').value = providerConfig.apiKey || '';
   document.getElementById('baseUrl').value = providerConfig.baseUrl || provider.baseUrl;
-  document.getElementById('model').value = providerConfig.model || provider.model;
+  renderModelPicker(provider, providerConfig.model || provider.model);
   document.getElementById('tokenPlanApiKey').value = providerConfig.tokenPlanApiKey || '';
   document.getElementById('tokenPlanBaseUrl').value = providerConfig.tokenPlanBaseUrl || provider.tokenPlanBaseUrl || provider.baseUrl;
   document.querySelectorAll('input[name="planMode"]').forEach(radio => {
@@ -65,13 +65,12 @@ function renderProviderConfig(providerId) {
   const tokenPlanHint = document.getElementById('token-plan-url-hint');
   if (provider.id === 'minimax') {
     baseHint.textContent = 'Pola 当前项目默认使用 https://api.minimaxi.com/v1；如果你的 Key 来自国际站，可手动改为 https://api.minimax.io/v1';
-    tokenPlanHint.textContent = 'MiniMax sk-cp / Token Plan Key 建议优先使用 https://api.minimaxi.com/v1；国际站 Key 可改为 https://api.minimax.io/v1';
+    tokenPlanHint.textContent = '填写 MiniMax Token Plan 订阅 SK。国际站端点可改为 https://api.minimax.io/v1。';
   } else {
     baseHint.textContent = '';
     tokenPlanHint.textContent = '';
   }
 
-  setModelDatalist(provider.id);
   updatePlanFields();
 }
 
@@ -84,7 +83,7 @@ function captureProviderForm() {
   return {
     apiKey: document.getElementById('apiKey').value.trim(),
     baseUrl: document.getElementById('baseUrl').value.trim(),
-    model: document.getElementById('model').value.trim(),
+    model: document.getElementById('model-preset').value || document.getElementById('model').value.trim(),
     planMode: getSelectedPlanMode(),
     tokenPlanApiKey: document.getElementById('tokenPlanApiKey').value.trim(),
     tokenPlanBaseUrl: document.getElementById('tokenPlanBaseUrl').value.trim()
@@ -128,6 +127,8 @@ function showToast() {
   toast.classList.add('visible');
   setTimeout(() => toast.classList.remove('visible'), 2000);
 }
+
+document.getElementById('model-preset').addEventListener('change', updateModelFields);
 
 document.getElementById('provider').addEventListener('change', (event) => {
   persistVisibleProviderInMemory();

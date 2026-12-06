@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PolaTranslate",
-  "version": "1.1.6",
+  "version": "1.2.0",
   "description": "支持多供应商 OpenAI-compatible API 的左右分栏对照翻译插件，私有 API Key，完全本地化。",
   "icons": {
     "16": "icons/icon16.png",
@@ -23,7 +23,7 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["lib/provider-presets.js", "lib/content-translation-utils.js", "lib/Readability.js", "content/extractor.js", "content/content.js"],
+      "js": ["lib/content-translation-utils.js", "lib/Readability.js", "content/extractor.js", "content/content.js"],
       "css": ["content/content.css"],
       "run_at": "document_idle"
     }

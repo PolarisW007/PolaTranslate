@@ -83,7 +83,7 @@
         <label class="field-label" for="baseUrl">
           <span class="label-tag">URL</span> 标准 API 端点
         </label>
-        <input type="text" id="baseUrl" placeholder="https://dashscope.aliyuncs.com/compatible-mode/v1" />
+        <input type="text" id="baseUrl" placeholder="https://api.minimaxi.com/v1" />
         <p class="hint" id="base-url-hint"></p>
       </div>
 
@@ -104,15 +104,20 @@
         <label class="field-label" for="tokenPlanBaseUrl">
           <span class="label-tag">TPU</span> Token Plan 端点
         </label>
-        <input type="text" id="tokenPlanBaseUrl" placeholder="https://token-plan-cn.xiaomimimo.com/v1" />
+        <input type="text" id="tokenPlanBaseUrl" placeholder="https://api.minimaxi.com/v1" />
         <p class="hint" id="token-plan-url-hint"></p>
       </div>
 
       <div class="form-group">
-        <label class="field-label" for="model">
-          <span class="label-tag">MDL</span> 模型名称
+        <label class="field-label" for="model-preset">
+          <span class="label-tag">MDL</span> 模型
         </label>
-        <input type="text" id="model" placeholder="qwen-plus" />
+        <select id="model-preset"></select>
+      </div>
+
+      <div class="form-group" id="custom-model-field" hidden>
+        <label class="field-label" for="model">自定义模型 ID</label>
+        <input type="text" id="model" placeholder="输入供应商提供的模型 ID" />
       </div>
 
       <div class="test-row">

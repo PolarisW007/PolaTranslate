@@ -16,7 +16,7 @@
 | **SPA 导航同步** | 点击左侧链接，右侧自动检测 URL 变化并重新翻译 |
 | **HTML 结构保留** | 克隆原页面 DOM，图片、代码块、标题层级完整还原 |
 | **逐段 AI 翻译** | 每段独立调用当前配置的模型，实时显示翻译进度 |
-| **多供应商配置** | 支持阿里云、MiniMax、MiMo、GLM、Kimi、DeepSeek 和自定义 OpenAI-compatible 端点 |
+| **多供应商配置** | 默认 MiniMax M3.1 Flash，可切换模型。支持阿里云、MiniMax、MiMo、GLM、Kimi、DeepSeek 和自定义 OpenAI-compatible 端点 |
 | **Token Plan** | 支持按供应商配置标准 API 与 Token Plan 专用 Key / Base URL |
 | **拖拽调宽** | 左右面板比例可拖拽调整 |
 | **选中翻译** | 选中任意文字弹出翻译气泡 |
@@ -27,7 +27,7 @@
 
 ## 🚀 安装方法
 
-1. 克隆或下载本仓库
+1. 从 [GitHub Releases](https://github.com/PolarisW007/PolaTranslate/releases) 下载并解压 ZIP，也可克隆本仓库
    ```bash
    git clone https://github.com/PolarisW007/PolaTranslate.git
    ```
@@ -36,9 +36,9 @@
 
 3. 开启右上角 **开发者模式**
 
-4. 点击 **加载已解压的扩展程序**，选择项目根目录
+4. 点击 **加载已解压的扩展程序**，选择包含 `manifest.json` 的解压目录或项目根目录。
 
-5. 点击扩展图标 → 设置 → 选择供应商并配置自己的 **API Key**
+5. 点击扩展图标进入设置。MiniMax 默认为 Token Plan，填入自己的订阅 SK，保存后点击「测试连接」。
 
 ---
 
@@ -94,7 +94,7 @@ docs/pola/project-knowledge/release/2026-06-20-chrome-extension-update-runbook.m
 
 1. 打开 `chrome://extensions/`，确认 PolaTranslate 已加载。
 2. 点击扩展图标，进入 **设置**。
-3. 选择供应商，例如 `MiniMax`。
+3. 新安装默认选中 MiniMax M3.1 Flash。可以切换供应商，或在模型下拉框选择预设和自定义模型 ID。
 4. 选择调用计划：
    - 普通平台 Key：选择 **标准 API**
    - `sk-cp` / Coding / Token Plan Key：选择 **Token Plan**
@@ -108,18 +108,18 @@ docs/pola/project-knowledge/release/2026-06-20-chrome-extension-update-runbook.m
 | 供应商 | `MiniMax` |
 | 调用计划 | `Token Plan` |
 | Token Plan 端点 | `https://api.minimaxi.com/v1` |
-| 模型 | `MiniMax-M3` |
+| 模型 | `MiniMax-M3.1-Flash` |
 | 目标语言 | `中文` |
 | 自定义 Prompt | 先留空 |
 
-如果遇到短句翻译不稳定，可以在设置页把模型切换为 `MiniMax-M2.7` 再测试。
+旧版 MiniMax 预设在首次升级时迁移到 `MiniMax-M3.1-Flash`。可随时切换到 `MiniMax-M4`、`MiniMax-M3` 或填写自定义模型 ID。已有供应商、端点及各自的 Key 会保留。短句翻译和连接测试为 Flash 和 M4 预留思考与译文预算。
 
 ### 3. 页面翻译
 
 1. 打开要翻译的网页。
 2. 点击扩展弹窗里的 **翻译当前页面**，或使用快捷键 `Alt + T`。
 3. 左侧保留原网页，右侧显示译文面板。
-4. 右侧顶部会显示当前插件版本，例如 `v1.1.6`。
+4. 右侧顶部会显示当前插件版本，例如 `v1.2.0`。
 5. 翻译状态说明：
    - `DONE 中文 ✓`：翻译完成。
    - `PARTIAL x/y`：部分文本失败，鼠标悬停失败段落可看错误。
